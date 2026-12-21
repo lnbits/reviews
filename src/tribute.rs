@@ -55,22 +55,29 @@ pub fn pay(o: &V) -> Res<()> {
         );
     };
     let hash = bolt::invoice_payment_hash(&invoice).payment_hash;
+    let memo = format!("LNbits developer tribute {}", crate::id());
     change(O, id, |row| {
         if &row["tribute"] != fee {
             return Err("Tribute changed");
         }
         row["tribute"]["status"] = json!("reserved");
         row["tribute"]["hash"] = json!(hash);
+        row["tribute"]["started"] = json!(crate::now());
+        row["tribute"]["memo"] = json!(memo);
         Ok(())
     })?;
     let r = h::pay_invoice(&h::PayInvoiceRequest {
         wallet_id: wallet.into(),
         payment_request: invoice.bolt11,
         max_sat: Some(sats),
-        description: "LNbits developer tribute".into(),
+        description: memo,
         extra: vec![],
     });
-    if !r.ok || r.amount_msat != sats * 1000 || r.payment_hash.as_deref() != Some(&hash) {
+    if !r.ok
+        || r.amount_msat != sats * 1000
+        || r.payment_hash.as_deref() != Some(&hash)
+        || r.checking_id.as_deref().is_none_or(str::is_empty)
+    {
         return Err(
             "Developer tribute unconfirmed. Verify the recorded hash before taking action.",
         );
@@ -92,21 +99,27 @@ pub fn reconcile(id: &str) -> Res {
     let fee = &o["tribute"];
     let next = match text(fee, "status") {
         "failed" | "invoice unavailable" => "due",
+        "reserved" if text(fee, "checking").is_empty() => {
+            crate::debit::confirm(
+                field(fee, "wallet")?,
+                field(fee, "hash")?,
+                num(fee, "sats") * 1000,
+                fee,
+            )?;
+            "paid"
+        }
         "reserved" => {
             let hash = field(fee, "hash")?;
-            let checking = field(fee, "checking").unwrap_or(hash);
+            let checking = field(fee, "checking")?;
             let r = h::refresh_payment(&h::RefreshPaymentRequest {
                 wallet_id: field(fee, "wallet")?.into(),
                 checking_id: checking.into(),
             });
             if r.payment_hash != hash
                 || r.amount_msat != num(fee, "sats") * 1000
-                || (checking != hash && r.checking_id != checking)
+                || r.checking_id != checking
             {
                 return Err("Tribute identity mismatch");
-            }
-            if text(fee, "checking").is_empty() && !r.success {
-                return Err("Missing payment reference. Check the tribute manually. Do not retry.");
             }
             outcome(Some(&r.status), r.success, r.pending)
         }

@@ -38,6 +38,14 @@ The extension fetches the developer invoice first, verifies its amount,
 and reserves the hash before paying. A lookup failure spends nothing. The
 operator can explicitly retry it or a confirmed failure. Check a reserved
 tribute against the wallet. A missing or inconsistent result stays reserved.
+
+When a payment reply is lost, only the operator can reconcile it. The
+extension checks up to 1,000 tagged outgoing payments from the sending
+wallet in the five minutes after the attempt began. A successful debit
+must match the invoice hash, exact amount and unique wallet memo for
+that attempt. A failed or missing match leaves the reservation in place
+for manual investigation. No transfer is retried automatically.
+
 Grant only the needed maximum per payment and enable external destinations
 for the developer address. These limits apply per payment, not per day.
 

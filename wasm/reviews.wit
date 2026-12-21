@@ -1,6 +1,16 @@
 package lnbits:extension;
 
 interface host {
+  record list-payments-request {
+    wallet-id: string, limit: option<u32>, cursor: option<string>, %from: option<u32>,
+    to: option<u32>, direction: option<string>, status: option<string>, tag: option<string>
+  }
+  record wallet-payment-summary {
+    payment-hash: string, amount-msat: s64, fee-msat: u64, status: string,
+    timestamp: u32, memo: option<string>, tag: option<string>
+  }
+  record list-payments-response { items: list<wallet-payment-summary>, next-cursor: option<string> }
+  list-payments: func(request: list-payments-request) -> list-payments-response;
   record refresh-payment-request { wallet-id: string, checking-id: string }
   record refresh-payment-response { checking-id: string, payment-hash: string, status: string, amount-msat: u64, fee-msat: u64, pending: bool, success: bool }
   refresh-payment: func(request: refresh-payment-request) -> refresh-payment-response;

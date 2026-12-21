@@ -252,6 +252,7 @@ fn run(raw: String, f: fn(V) -> Res, lnurl: bool) -> String {
     };
     json!({"status":status,"headers":{"cache-control":"private, no-store"},"body":body}).to_string()
 }
+mod debit;
 mod tribute;
 impl Guest for Port {
     fn manifest(raw: String) -> String {

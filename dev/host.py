@@ -73,6 +73,32 @@ async def grant(api, endpoint, wallet, limit):
     ).raise_for_status()
 
 
+async def check_missing_reply(api, url, request, wallet, expected):
+    """Hash-only success, or a failed debit, must never release the reservation."""
+    from lnbits.core.crud.payments import get_payments_paginated
+
+    async def altered(**kwargs):
+        assert kwargs["outgoing"] and not kwargs["incoming"]
+        assert kwargs["wallet_id"] == wallet
+        page = await get_payments_paginated(**kwargs)
+        assert page.data
+        page.data = [p.model_copy(update=change) for p in page.data]
+        return page
+
+    for change in (
+        {"amount": 2000},
+        {"memo": "different attempt"},
+        {"status": "failed"},
+    ):
+        with patch("lnbits.core.crud.payments.get_payments_paginated", altered):
+            rejected = await api.post(url + "/manage", json=request)
+            assert rejected.status_code == 400, rejected.text
+            assert "Do not retry" in rejected.text, rejected.text
+    result = await api.post(url + "/manage", json=request)
+    assert result.raise_for_status().json()["status"] == expected
+    assert (await api.post(url + "/manage", json=request)).status_code == 400
+
+
 async def run_tests(base):
     manager = "/api/v1/extension"
     endpoint = f"{manager}/{EXT}"
@@ -311,6 +337,38 @@ async def run_tests(base):
             board = await call("GET", "/dashboard")
             stored = next(o for o in board["orders"] if o["id"] == order["id"])
             assert stored["tribute"]["status"] == "paid", stored
+
+            from lnbits.core.wasm_ext.api.models import PayInvoiceResponse
+
+            fee_bill = await create_invoice(
+                wallet_id=fee_wallet["id"], amount=2, memo="Lost tribute reply"
+            )
+            lost = await call("POST", submit, dict(rating=500, tag="sample"))
+            receipt = "/receipt/" + lost["id"]
+
+            def lost_reply(payment):
+                assert payment.success and payment.payment_hash == fee_bill.payment_hash
+                return PayInvoiceResponse(ok=False, error="Lost response")
+
+            with patch(
+                "lnbits.core.wasm_ext.api.host._pay_invoice_response", lost_reply
+            ):
+                await pay_invoice(wallet_id=payer["id"], payment_request=lost["pr"])
+                for _ in range(40):
+                    await api.get(url + receipt)
+                    if len(attempts) == 3:
+                        break
+                    await asyncio.sleep(0.1)
+            assert (await call("GET", receipt))["status"] == "paid"
+            board = await call("GET", "/dashboard")
+            stored = next(o for o in board["orders"] if o["id"] == lost["id"])
+            assert stored["tribute"]["status"] == "reserved", stored
+            await check_missing_reply(
+                api, url, dict(action="tribute", order=lost["id"]), wallet["id"], "paid"
+            )
+            assert (await call("GET", receipt))["status"] == "paid"
+            assert attempts == [2000, 2000, 2000], attempts
+            print("Verified lost tribute reply against outgoing history", flush=True)
         await call(
             "POST",
             "/manage",

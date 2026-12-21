@@ -151,6 +151,10 @@
       ]
     },
     {
+      "id": "wallet.payments.read",
+      "description": "Verify tagged outgoing payments when the wallet reply is lost."
+    },
+    {
       "id": "wallet.payments.refresh",
       "description": "Reconcile a recorded payment with its wallet before allowing another attempt."
     }
