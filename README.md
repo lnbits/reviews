@@ -52,7 +52,7 @@ for the developer address. These limits apply per payment, not per day.
 ## Build and verification
 
 Use Rust 1.96.1, Node.js 24 and Python 3.12. Point `LNBITS_CORE_PATH` at a
-clean [LNbits dev checkout](https://github.com/lnbits/lnbits/commit/19b80723d1bc3a4207b03efc76819c7825fedb83)
+clean [LNbits dev checkout](https://github.com/lnbits/lnbits/commit/1e19454393f2f3b8479ec2decd1e1ff636c20ea8)
 with no instance configuration. Run the following in the extension checkout.
 
 ```sh
